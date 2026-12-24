@@ -2470,3 +2470,18 @@ fn repeat_fill_keeps_rotated_numbers_in_their_row() {
     s.execute("home.orientation", json!({"range": "A1", "angle": "up"})).unwrap();
     assert_eq!(printed_cell(&mut s), " $ 12.50 ");
 }
+
+#[test]
+fn thousands_grouped_with_a_narrow_space_fit_their_column() {
+    use gridcraft_core::region::{EN_US, Region};
+    static FRENCH_MARKS: Region = Region { decimal: ',', group: '\u{202f}', ..EN_US };
+    for (number, code, width) in [("1234.5", "#,##0.00", 64), ("1234567", "#,##0", 70), ("1234.56", "_($* #,##0.00_)", 84)] {
+        let mut s = s();
+        s.set_system_region(&FRENCH_MARKS);
+        s.execute("cell.set", json!({"cell": "A1", "input": number})).unwrap();
+        s.execute("home.numberFormat", json!({"range": "A1", "code": code})).unwrap();
+        s.execute("home.columnWidth", json!({"cols": "A:A", "width": width})).unwrap();
+        let (pdf, _) = pdf_of(&mut s, json!({}));
+        assert!(!contains(&pdf, "(##"), "{code} prints as hashes");
+    }
+}
