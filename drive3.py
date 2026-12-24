@@ -197,7 +197,20 @@ def eyedropper_4756(a):
     pick("A2"); a.shot("4756-filled"); same("fill only", colors("D4"), ({"Rgb": 0xC00000}, "Auto", False, True)); same("selection stays", a.active()["selection"], "D4:E6")
     arm("font"); pick("B2"); same("text color only", colors("D4"), ({"Rgb": 0xC00000}, {"Rgb": 0xFF0000}, False, True))
     arm("fill"); a.key("Escape"); pick("A3"); same("Escape cancels", a.active()["selection"], "A3"); same("nothing picked", colors("D4")[0], {"Rgb": 0xC00000})
-TESTS = [eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
+def refused_entry_3875(a):
+    def entry(): i = a.call("ui.inspect"); return (i.get("editor") or {}).get("text"), bool(i.get("message"))
+    for commit in ("Enter", "Tab", "ArrowDown"):
+        a.run("selection.set", range="C3"); a.text("=85,25"); a.key(commit); same(commit + " is refused", entry(), ("=85,25", True)); a.key("Enter")
+        for arrow in ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"): a.key(arrow); same(arrow + " stays in the entry", entry(), ("=85,25", False))
+        a.shot("3875-after-arrows"); a.key("ArrowLeft"); a.key("ArrowLeft"); a.key("Backspace"); a.text("+"); a.key("Enter"); same("fixed from the keyboard", (entry()[0], a.one("C3")), (None, 110)); a.run("cell.set", cell="C3", input="")
+    a.run("selection.set", range="C3"); a.text("7"); a.key("ArrowDown"); same("an arrow still enters a new entry", (a.one("C3"), a.active()["selection"]), (7, "C4"))
+def symbol_fonts_5401(a):
+    rows = [("A2", "PPO", "Wingdings 2"), ("A3", "\u00fc\u00fb\u00fe", "Wingdings"), ("A4", "aar", "Webdings"), ("A5", "abS", "Symbol"), ("A6", "PPO", "Arial")]
+    a.set("A1", "ticks"); a.run("home.fontSize", range="A2:B6", size=20)
+    for cell, text, font in rows: a.set(cell, text); a.run("home.fontName", range=cell, name=font); a.set("B" + cell[1:], font)
+    a.run("home.autofitColumnWidth", cols="A:B"); a.run("selection.set", range="D9"); time.sleep(1.5); a.shot("5401-symbols")
+    same("text kept", [a.one(c) for c, _, _ in rows], [t for _, t, _ in rows]); same("fonts kept", [a.run("cell.get", cell=c)["style"]["font"]["name"] for c, _, _ in rows], [f for _, _, f in rows])
+TESTS = [symbol_fonts_5401, refused_entry_3875, eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
 print("=====", label); failed = []
 for t in TESTS:
     if only and not any(o in t.__name__ for o in only): continue
