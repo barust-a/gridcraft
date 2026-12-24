@@ -174,7 +174,19 @@ def hidden_differences_5932(a):
     for protect, want in ((False, "A2:A3"), (True, "A3")):
         if protect: a.run("review.protectSheet")
         a.run("selection.set", range="A1:A3", active="A1"); a.run("edit.goToSpecial", kind="columnDifferences"); same(f"protected {protect}", a.active()["selection"], want)
-TESTS = [advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
+def grip_drags_5972(a):
+    rows = [["Name", 1], ["Ann", 2], ["Bob", 3], ["Cid", 100], ["Dan", 200]]
+    a.fill("A2", rows); a.run("selection.set", range="H9"); a.call("ui.dialog", name="advancedFilter"); a.call("ui.dialog.set", field="range", value=""); time.sleep(0.8)
+    left, top = a.call("ui.inspect")["grid"][:2]; a.call("ui.cell.drag", **{"from": "A2", "to": "B4"}); time.sleep(0.6); same("picked", value(a, "range"), "$A$2:$B$4")
+    a.shot("5972-picking"); a.call("ui.drag", x=left + 127, y=top + 79, toX=left + 100, toY=top + 110); time.sleep(0.8); a.shot("5972-corner-dragged")
+    same("cells after dragging the corner", a.read("A2:B6"), rows); print("     box", value(a, "range"))
+    a.call("ui.cell.drag", **{"from": "A2", "to": "B4"}); time.sleep(0.6); a.call("ui.drag", x=left + 60, y=top + 21, toX=left + 300, toY=top + 30); time.sleep(0.8)
+    same("cells after dragging the border", a.read("A2:B6"), rows); print("     box", value(a, "range"))
+    a.call("ui.click", x=left + 96, y=top - 8); time.sleep(0.6); a.call("ui.drag", x=left + 96, y=top - 8, toX=left + 290, toY=top - 8); time.sleep(0.8)
+    same("cells after dragging the column header", a.read("A2:B6"), rows); print("     box", value(a, "range"))
+    a.call("ui.dialog.cancel"); time.sleep(0.4); a.run("selection.set", range="B2:B4"); time.sleep(0.4); a.shot("5972-closed")
+    a.call("ui.drag", x=left + 128, y=top + 80, toX=left + 100, toY=top + 110); time.sleep(0.8); same("the corner fills again without the dialog", a.read("B2:B6"), [[1], [2], [3], [4], [5]])
+TESTS = [grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
 print("=====", label); failed = []
 for t in TESTS:
     if only and not any(o in t.__name__ for o in only): continue
