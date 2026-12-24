@@ -7,6 +7,7 @@ MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"; DOC = "http:
 class App:
     def __init__(self, env=None):
         self.home = tempfile.mkdtemp(prefix="home-", dir=here); self.err = open(os.path.join(out, "stderr.log"), "a")
+        if os.environ.get("EXTRA_FONTS"): shutil.copytree(os.environ["EXTRA_FONTS"], os.path.join(self.home, ".fonts"))
         e = dict(os.environ, HOME=self.home, XDG_CONFIG_HOME=self.home, GRIDCRAFT_CONTROL_TOKEN=token, **(env or {}))
         self.p = subprocess.Popen([binary, "--control", str(port), "--automation-read-root", out, "--automation-write-root", out], env=e, stdout=self.err, stderr=self.err)
         for _ in range(200):
@@ -208,9 +209,21 @@ def symbol_fonts_5401(a):
     rows = [("A2", "PPO", "Wingdings 2"), ("A3", "\u00fc\u00fb\u00fe", "Wingdings"), ("A4", "aar", "Webdings"), ("A5", "abS", "Symbol"), ("A6", "PPO", "Arial")]
     a.set("A1", "ticks"); a.run("home.fontSize", range="A2:B6", size=20)
     for cell, text, font in rows: a.set(cell, text); a.run("home.fontName", range=cell, name=font); a.set("B" + cell[1:], font)
+    time.sleep(25 if os.environ.get("GRIDCRAFT_TEST_SCAN") else 0); a.run("cell.set", cell="B1", input="font"); time.sleep(2)  # the font scan
     a.run("home.autofitColumnWidth", cols="A:B"); a.run("selection.set", range="D9"); time.sleep(1.5); a.shot("5401-symbols")
     same("text kept", [a.one(c) for c, _, _ in rows], [t for _, t, _ in rows]); same("fonts kept", [a.run("cell.get", cell=c)["style"]["font"]["name"] for c, _, _ in rows], [f for _, _, f in rows])
-TESTS = [symbol_fonts_5401, refused_entry_3875, eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
+def table_names_5602(a):
+    def ed(): e = a.call("ui.inspect").get("editor") or {}; return e.get("text")
+    a.run("range.setValues", range="A1", values=[["Amount", "Unit Price", "[Net] #1"], [10, 2, 1], [20, 3, 1]]); a.run("insert.table", range="A1:C3", name="Table1", header=True); a.run("home.autofitColumnWidth", cols="A:C")
+    a.run("selection.set", range="E5"); a.text("="); a.text("SUM("); a.text("tab"); a.shot("5602-table"); a.key("Tab"); same("table name", ed(), "=SUM(Table1")
+    a.text("["); a.shot("5602-columns"); a.key("ArrowDown"); a.key("Tab"); same("column", ed(), "=SUM(Table1[Unit Price"); a.text("])"); a.key("Enter"); same("result", a.one("E5"), 5)
+    a.run("selection.set", range="E6"); a.text("="); a.text("SUM(Table1["); a.text("'[n"); a.key("Tab"); same("escaped name", ed(), "=SUM(Table1['[Net'] '#1"); a.text("])"); a.key("Enter"); same("escaped result", a.one("E6"), 2)
+    a.run("selection.set", range="E2"); a.text("="); a.text("Table1[@"); a.text("u"); a.key("Tab"); same("this row", ed(), "=Table1[@[Unit Price]"); a.text("]"); a.key("Enter"); same("this row result", a.one("E2"), 2)
+    a.run("selection.set", range="E8"); a.text("="); a.text("t")
+    for _ in range(3): a.key("ArrowDown")
+    a.shot("5602-long-list"); a.key("Escape"); a.text("able1["); a.key("Tab"); same("a new list starts at the first name", ed(), "=table1[Amount"); a.key("Escape"); a.key("Escape")
+    a.run("selection.set", range="E7"); a.text("="); a.text("s"); a.shot("5602-functions"); a.text("um"); a.key("Tab"); same("a function still gets its parenthesis", ed(), "=SUM("); a.key("Escape"); a.key("Escape")
+TESTS = [table_names_5602, symbol_fonts_5401, refused_entry_3875, eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
 print("=====", label); failed = []
 for t in TESTS:
     if only and not any(o in t.__name__ for o in only): continue
