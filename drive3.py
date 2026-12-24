@@ -186,7 +186,18 @@ def grip_drags_5972(a):
     same("cells after dragging the column header", a.read("A2:B6"), rows); print("     box", value(a, "range"))
     a.call("ui.dialog.cancel"); time.sleep(0.4); a.run("selection.set", range="B2:B4"); time.sleep(0.4); a.shot("5972-closed")
     a.call("ui.drag", x=left + 128, y=top + 80, toX=left + 100, toY=top + 110); time.sleep(0.8); same("the corner fills again without the dialog", a.read("B2:B6"), [[1], [2], [3], [4], [5]])
-TESTS = [grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
+def eyedropper_4756(a):
+    menu = {"fill": (317, 117, 360, 414), "font": (357, 117, 400, 414)}
+    def arm(which): x, y, ix, iy = menu[which]; a.call("ui.click", x=x, y=y); time.sleep(0.8); a.call("ui.click", x=ix, y=iy); time.sleep(0.8)
+    def pick(cell): a.call("ui.cell.click", cell=cell); time.sleep(0.8)
+    def colors(cell): s = a.run("cell.get", cell=cell)["style"]; return s["fill"]["fg"], s["font"]["color"], s["font"]["bold"], s["font"]["italic"]
+    a.fill("A2", [["Red", -5], ["Green", 7]]); a.run("home.fillColor", range="A2", color="#C00000"); a.run("home.bold", range="A2", on=True); a.run("home.numberFormat", range="B2", code="0;[Red]-0")
+    a.run("home.italic", range="D4", on=True); a.run("insert.shape", kind="rectangle", at="G4", width=150, height=80); a.run("selection.set", range="D4:E6"); time.sleep(0.5)
+    arm("fill"); a.shot("4756-armed"); pick("G6"); same("a cell under a shape is not picked", colors("D4"), ("Auto", "Auto", False, True))
+    pick("A2"); a.shot("4756-filled"); same("fill only", colors("D4"), ({"Rgb": 0xC00000}, "Auto", False, True)); same("selection stays", a.active()["selection"], "D4:E6")
+    arm("font"); pick("B2"); same("text color only", colors("D4"), ({"Rgb": 0xC00000}, {"Rgb": 0xFF0000}, False, True))
+    arm("fill"); a.key("Escape"); pick("A3"); same("Escape cancels", a.active()["selection"], "A3"); same("nothing picked", colors("D4")[0], {"Rgb": 0xC00000})
+TESTS = [eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
 print("=====", label); failed = []
 for t in TESTS:
     if only and not any(o in t.__name__ for o in only): continue
