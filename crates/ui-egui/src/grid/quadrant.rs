@@ -371,6 +371,20 @@ pub(crate) fn paint_checkbox(p: &egui::Painter, rect: Rect, size: f32, on: bool)
     }
 }
 
+/// Whether a number too wide for its cell shows as `####`, which stays the same in every font.
+fn is_overflow_marks(text: &str, numeric: bool) -> bool {
+    numeric && text.bytes().all(|b| b == b'#')
+}
+
+/// The text and its repeat fill as the cell's font shows them. The fill's place is a byte offset.
+fn in_cell_font(text: &str, fill: Option<(char, usize)>, shown: impl Fn(&str) -> String) -> (String, Option<(char, usize)>) {
+    let fill = fill.map(|(ch, at)| {
+        let shown_at = shown(text.get(..at).unwrap_or(text)).len();
+        (shown(ch.encode_utf8(&mut [0; 4])).chars().next().unwrap_or(ch), shown_at)
+    });
+    (shown(text), fill)
+}
+
 fn text_overflows_cell(numeric: bool, value: &Value, rotation: i16, width: f32, rect_width: f32, pad: f32) -> bool {
     !numeric && !matches!(value, Value::Number(_)) && rotation.abs() != 90 && width > rect_width - 2.0 * pad
 }
@@ -436,15 +450,19 @@ fn paint_cell(q: &mut QuadrantPaint<'_>, painted: &(CellRef, Rect, Look, Option<
     let ppp = p.ctx().pixels_per_point();
     let bold_dx = |size: f32| if embolden { (size / 36.0).max(1.0 / ppp) } else { 0.0 };
     // Digits fit by the cell's own font and size, not the default 11pt (9pt marks in narrow columns).
-    let char_w = p.layout_no_wrap("0".to_string(), font.clone(), Color32::PLACEHOLDER).size().x.max(1.0);
+    let shown = |text: &str| crate::fonts::shown_text(&st.font.name, st.font.bold, st.font.italic, text).into_owned();
+    let char_w = p.layout_no_wrap(shown("0"), font.clone(), Color32::PLACEHOLDER).size().x.max(1.0);
     let avail_w = rect.right() - text_left;
     let fit_span = number_fit_span(&v, &st.align, sh.show_formulas, avail_w, rect.height());
-    let (mut text, ncolor, numeric, fill_char) = display_text(wb, sh, c, &v, st, fit_span / z.max(0.1) * z, char_w);
+    let (mut text, ncolor, numeric, mut fill_char) = display_text(wb, sh, c, &v, st, fit_span / z.max(0.1) * z, char_w);
     if sh.show_formulas && sh.cell(c).is_some_and(|cell| cell.formula.is_some()) {
         text = crate::formula_locale::display(&text, crate::i18n::current(p.ctx()).formula_locale(), wb, si);
     }
     if text.is_empty() {
         return;
+    }
+    if !is_overflow_marks(&text, numeric) {
+        (text, fill_char) = in_cell_font(&text, fill_char, shown);
     }
     let color = ncolor.unwrap_or(lk.text_color);
     let direction = crate::text_direction::cell_direction(st.align.reading_order, &text);
