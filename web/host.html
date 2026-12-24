@@ -1,0 +1,34 @@
+<!DOCTYPE html><meta charset="utf-8"><title>host check</title><body style="margin:0">
+<iframe id="f" src="app.html?host=parent" style="width:1200px;height:750px;border:0"></iframe>
+<script>
+const seen = [], wait = ms => new Promise(r => setTimeout(r, ms));
+let ready; const isReady = new Promise(r => ready = r);
+addEventListener("message", e => { const m = e.data || {}; if (m.type === "gridcraft:ready") ready(); if (m.type === "gridcraft:dirty") seen.push(m.dirty); if (m.type === "gridcraft:failed") report({ error: m.error }); });
+const report = r => fetch("/result", { method: "POST", body: JSON.stringify({ agent: navigator.userAgent, ...r }) });
+const win = () => document.getElementById("f").contentWindow;
+async function key(key, code) {
+  const d = win().document, at = d.activeElement && d.activeElement !== d.body ? d.activeElement : d.getElementById("gridcraft_canvas");
+  const send = type => at.dispatchEvent(new (win().KeyboardEvent)(type, { key, code, keyCode: { Escape: 27, Enter: 13 }[key], bubbles: true, cancelable: true }));
+  send("keydown"); await wait(80); send("keyup");
+}
+async function typed(text) {
+  const input = win().document.querySelector("input");
+  for (const c of text) { input.focus(); input.value = c; input.dispatchEvent(new (win().InputEvent)("input", { data: c, inputType: "insertText", bubbles: true })); await wait(150); }
+}
+function click(x, y) {
+  const c = win().document.getElementById("gridcraft_canvas");
+  for (const type of ["pointermove", "pointerdown", "pointerup"]) c.dispatchEvent(new (win().PointerEvent)(type, { clientX: x, clientY: y, button: type === "pointermove" ? -1 : 0, buttons: type === "pointerdown" ? 1 : 0, bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, pointerType: "mouse" }));
+}
+const steps = [];
+async function step(name, action, expected) { await action(); await wait(900); const now = seen.length ? seen[seen.length - 1] : false; steps.push({ name, dirty: now, ok: now === expected }); }
+(async () => {
+  await Promise.race([isReady, wait(60000).then(() => report({ error: "never ready" }))]); await wait(2500);
+  win().focus(); win().document.getElementById("gridcraft_canvas").focus(); click(300, 400); await wait(500);
+  await step("opened", async () => {}, false);
+  await step("typing", () => typed("ab"), true);
+  await step("Escape", () => key("Escape", "Escape"), false);
+  await step("typing again", () => typed("cd"), true);
+  await step("Enter", () => key("Enter", "Enter"), true);
+  await report({ steps, seen, passed: steps.every(s => s.ok) });
+})();
+</script>
