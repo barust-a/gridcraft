@@ -377,12 +377,15 @@ fn is_overflow_marks(text: &str, numeric: bool) -> bool {
 }
 
 /// The text and its repeat fill as the cell's font shows them. The fill's place is a byte offset.
-fn in_cell_font(text: &str, fill: Option<(char, usize)>, shown: impl Fn(&str) -> String) -> (String, Option<(char, usize)>) {
+fn in_cell_font(text: String, fill: Option<(char, usize)>, numeric: bool, shown: impl Fn(&str) -> String) -> (String, Option<(char, usize)>) {
+    if is_overflow_marks(&text, numeric) {
+        return (text, fill);
+    }
     let fill = fill.map(|(ch, at)| {
-        let shown_at = shown(text.get(..at).unwrap_or(text)).len();
+        let shown_at = shown(text.get(..at).unwrap_or(&text)).len();
         (shown(ch.encode_utf8(&mut [0; 4])).chars().next().unwrap_or(ch), shown_at)
     });
-    (shown(text), fill)
+    (shown(&text), fill)
 }
 
 fn text_overflows_cell(numeric: bool, value: &Value, rotation: i16, width: f32, rect_width: f32, pad: f32) -> bool {
@@ -454,16 +457,14 @@ fn paint_cell(q: &mut QuadrantPaint<'_>, painted: &(CellRef, Rect, Look, Option<
     let char_w = p.layout_no_wrap(shown("0"), font.clone(), Color32::PLACEHOLDER).size().x.max(1.0);
     let avail_w = rect.right() - text_left;
     let fit_span = number_fit_span(&v, &st.align, sh.show_formulas, avail_w, rect.height());
-    let (mut text, ncolor, numeric, mut fill_char) = display_text(wb, sh, c, &v, st, fit_span / z.max(0.1) * z, char_w);
+    let (mut text, ncolor, numeric, fill_char) = display_text(wb, sh, c, &v, st, fit_span / z.max(0.1) * z, char_w);
     if sh.show_formulas && sh.cell(c).is_some_and(|cell| cell.formula.is_some()) {
         text = crate::formula_locale::display(&text, crate::i18n::current(p.ctx()).formula_locale(), wb, si);
     }
     if text.is_empty() {
         return;
     }
-    if !is_overflow_marks(&text, numeric) {
-        (text, fill_char) = in_cell_font(&text, fill_char, shown);
-    }
+    let (text, fill_char) = in_cell_font(text, fill_char, numeric, shown);
     let color = ncolor.unwrap_or(lk.text_color);
     let direction = crate::text_direction::cell_direction(st.align.reading_order, &text);
     let halign = match st.align.h {
