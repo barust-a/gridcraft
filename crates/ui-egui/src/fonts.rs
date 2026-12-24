@@ -395,6 +395,13 @@ pub fn is_bound(role: &str) -> bool {
     bound().read().unwrap_or_else(std::sync::PoisonError::into_inner).contains(role)
 }
 
+/// `text` as `family` shows it. A symbol font such as Wingdings draws `ü` as a check mark. Where it
+/// isn't installed, its characters become the matching Unicode symbols, for display only.
+pub fn shown_text<'a>(family: &str, bold: bool, italic: bool, text: &'a str) -> std::borrow::Cow<'a, str> {
+    use craft_math::symbol_fonts::{is_symbol_font, map_text};
+    if is_symbol_font(family) && !is_bound(&role_key(family, bold, italic)) { map_text(family, text).into() } else { text.into() }
+}
+
 /// Roles drawn with a face that lacks their slant or weight (Arial Black has one face only), as
 /// `{role}|slant` and `{role}|bold`. Excel imitates the missing style (observed in its PDF: a cell in
 /// Arial Black, bold italic, is slanted by 1/3 and outlined about 1/36 of its size thick).
