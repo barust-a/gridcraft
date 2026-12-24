@@ -10,6 +10,7 @@ mod chart_scatter_series_x;
 mod chart_workbook_names;
 mod clear_advanced_filter;
 mod command_sequence_fuzz;
+mod copy_from_closed_workbook;
 mod cross_sheet_cut;
 mod csv_export_budget;
 mod ctrl_shift_arrow_active_line;
