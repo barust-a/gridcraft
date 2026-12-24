@@ -144,7 +144,13 @@ fn install_with(ctx: &egui::Context, shell: ShellInfo, windows: Arc<dyn WindowSy
 #[cfg(not(target_arch = "wasm32"))]
 pub fn install(ctx: &egui::Context) -> Result<(), String> {
     let shell = ShellInfo::default().backend(craft_host::target::Backend::from_env());
-    install_with(ctx, shell, Arc::new(craft_window::system::SystemWindows))
+    // Test-only: macOS reports no button down for simulated presses, and the framework then ends every drag.
+    let windows: Arc<dyn WindowSystem> = if std::env::var_os("GRIDCRAFT_TEST_FOCUSED").is_some() {
+        Arc::new(craft_window::system::NoWindows)
+    } else {
+        Arc::new(craft_window::system::SystemWindows)
+    };
+    install_with(ctx, shell, windows)
 }
 
 /// Installs the runtime on a context with no native window of its own: the browser build's canvas and test windows.
