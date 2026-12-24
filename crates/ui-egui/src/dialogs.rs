@@ -1098,6 +1098,8 @@ impl Dialog {
                         ("text", "Text"),
                         ("currentRegion", "Current region"),
                         ("currentArray", "Current array"),
+                        ("rowDifferences", "Row differences"),
+                        ("columnDifferences", "Column differences"),
                         ("lastCell", "Last cell"),
                         ("visible", "Visible cells only"),
                         ("conditionalFormats", "Conditional formats"),
