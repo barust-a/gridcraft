@@ -68,7 +68,7 @@ def ods(name, names, active):
 
 def accounting_print_5797(a):
     a.fill("A1", [[12.5], [1234.56], [-7]]); a.run("home.numberFormat", range="A1:A3", code='_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)')
-    p = os.path.join(out, "accounting.pdf"); a.run("file.exportPdf", path=p); a.shot("5797-grid"); same("PDF written", open(p, "rb").read(4), b"%PDF")
+    p = os.path.join(out, "accounting.pdf"); a.run("file.exportPdf", path=p); a.shot("5797-grid"); b = open(p, "rb").read(); print("      cells", re.findall(rb"\((?:[^()\\]|\\.)*\) Tj|<[0-9A-F]+> Tj", b)[:12]); same("PDF written", b[:4], b"%PDF")
 def table_funnel_5806(a):
     a.fill("A1", [["Item", "Qty"], ["a", 1], ["b", 2], ["a", 3]]); a.run("insert.table", range="A1:B4", header=True); a.run("selection.set", cell="A2")
     a.shot("5806-before"); a.run("data.filterBy", column="A", values=["a"]); time.sleep(0.5); a.shot("5806-after")
@@ -82,7 +82,7 @@ def ods_sheet_5897(a):
     a.open(ods("renamed.ods", ["ab", "a/b", "Third"], "a/b")); same("a sheet renamed on import", a.one("A1"), "on a/b")
 def phonetic_5899(a):
     body = '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row></sheetData>'
-    p = xlsx("phonetic.xlsx", body, f'<?xml version="1.0"?><sst xmlns="{MAIN}" count="2" uniqueCount="2"><si><t>東京都</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="1"/></si><si><t>大阪</t><phoneticPr fontId="1"/></si></sst>')
+    p = xlsx("phonetic.xlsx", body, f'<?xml version="1.0"?><sst xmlns="{MAIN}" count="2" uniqueCount="2"><si><t>東京都</t><rPh sb="0" eb="2"><t>トウキョウ</t></rPh><phoneticPr fontId="1"/></si><si><t>東京都</t><phoneticPr fontId="0"/></si></sst>')
     same("opens without a warning", a.open(p), None); a.shot("5899"); same("no message", a.call("ui.inspect").get("message"), None)
     a.set("C1", "x"); s = part(a.save("phonetic-saved.xlsx"), "xl/sharedStrings.xml"); same("readings kept", "トウキョウ" in s, True)
 def quoted_list_5900(a):
@@ -123,7 +123,28 @@ def together(a):
     a.fill("A1", [["Item", "Cost"], ["Food", 10], ["Food", 5], ["Rent", 7]]); a.set("E1", "=LAMBDA(r,[s],SUM(BYROW(r,MAX)))(B2:B4)"); a.run("data.subtotal", range="A1:B4", groupBy="A", columns=["B"]); before = a.read("A1:E8"); a.shot("together")
     p = a.save("together.xlsx"); a.open(p); a.run("formulas.calculateNow"); same("subtotals and formulas after reopening", a.read("A1:E8"), before)
     a.call("ui.ribbon", tab="Data"); a.run("view.theme", mode="dark"); time.sleep(0.6); a.shot("together-dark")
-TESTS = [accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
+def number_print_5957(a):
+    codes = ["_($* #,##0.00_)", "#,##0.00", "#,##0", "General"]; hashed = []
+    for fit in (False, True):
+        for i, code in enumerate(codes):
+            cell = "ABCD"[i] + "1"; a.set(cell, "1234.56"); a.run("home.numberFormat", range=cell, code=code)
+        if fit: a.run("home.autofitColumnWidth", cols="A:D")
+        time.sleep(0.5); p = os.path.join(out, f"numbers-{'fit' if fit else 'typed'}.pdf"); a.run("file.exportPdf", path=p); n = open(p, "rb").read().count(b"(##")
+        print("      widths", [round(a.call("engine.execute", command="cell.get", params={"cell": c + "1"}).get("width", 0)) for c in "ABCD"], re.findall(rb"\((?:[^()\\]|\\.)*\) Tj", open(p, "rb").read())); print("     ", "autofit" if fit else "typed", "shown", a.read("A1:D1", formatted=True), "printed as hashes:", n, flush=True); a.shot("5957-" + ("fit" if fit else "typed")); hashed.append(n)
+    same("no number prints as hashes", hashed, [0, 0])
+def status_bar_5958(a):
+    a.fill("A1", [[1], [2], [8]]); a.run("selection.set", range="A1:A3"); time.sleep(0.5); a.shot("5958")
+def narrow_matrix(a):
+    for n in ("1234", "1234.5", "1234.56", "12345", "123456", "1234567", "12345.67"):
+        for code in ("#,##0", "#,##0.00", "_($* #,##0.00_)"):
+            row = []
+            for order in ("typed", "fit"):
+                a.run("file.new"); a.set("A1", n); a.run("home.numberFormat", range="A1", code=code)
+                if order == "fit": a.run("home.autofitColumnWidth", cols="A:A")
+                time.sleep(0.25); p = os.path.join(out, "m.pdf"); a.run("file.exportPdf", path=p); row.append(b"".join(re.findall(rb"(\((?:[^()\\]|\\.)*\) Tj|<[0-9A-F]+> Tj)", open(p, "rb").read())).replace(b" Tj", b"").replace(b"<202F>", b"~").decode("latin1"))
+                a.run("file.close", force=True, document=True)
+            print("     ", n, code, row, flush=True)
+TESTS = [narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
 print("=====", label); failed = []
 for t in TESTS:
     if only and not any(o in t.__name__ for o in only): continue
