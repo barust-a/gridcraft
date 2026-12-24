@@ -134,6 +134,7 @@ impl SheetApp {
 
     /// Per-frame logic (control channel, screenshots). Call before `ui`.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        pretend_focused(ctx);
         self.ensure_text_width(ctx);
         // A keytip control request lives one frame: the ribbon consumes it during `ui`, and
         // anything that never reached a control (collapsed ribbon, tab switch) is dropped. One
@@ -220,6 +221,7 @@ impl SheetApp {
 
     /// Lays out the whole window.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        pretend_focused(ui.ctx());
         let ctx = ui.ctx().clone();
         if !self.fonts_ready || self.fonts_rebind {
             ctx.request_repaint();
@@ -628,5 +630,12 @@ mod lifecycle_tests {
             .get(&ctx.viewport_id())
             .is_some_and(|output| output.commands.iter().any(|c| matches!(c, egui::ViewportCommand::RequestPaintWhileHidden)));
         assert!(painted, "logic must ask for a real UI pass while a synthetic step is unapplied");
+    }
+}
+
+/// Test branch only: lets the window checks run behind a locked screen, where no window gets focus.
+fn pretend_focused(ctx: &egui::Context) {
+    if std::env::var_os("GRIDCRAFT_TEST_FOCUSED").is_some() {
+        ctx.input_mut(|i| i.focused = true);
     }
 }
