@@ -239,7 +239,23 @@ def table_escaped_5602(a):
     def ed(): return (a.call("ui.inspect").get("editor") or {}).get("text")
     a.fill("A1", [["Amount", "Unit Price", "[Net] #1"], [10, 2, 1], [20, 3, 1]]); a.run("insert.table", range="A1:C3", name="Table1", header=True); a.run("selection.set", range="E5")
     a.text("="); a.text("SUM(Table1[['[#1]:["); a.shot("5602-escaped"); a.key("Tab"); same("columns offered after an escaped bracket and #", ed(), "=SUM(Table1[['[#1]:[Amount"); a.key("Escape"); a.key("Escape")
-TESTS = [foreign_totals_5905, eyedropper_locked_4756, table_escaped_5602, table_names_5602, symbol_fonts_5401, refused_entry_3875, eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
+def quarters(name, width, height):
+    """A PNG with a red, green, blue and yellow quarter, like a photo in size only."""
+    import struct, zlib
+    def rows(left, right): return (b"\0" + bytes(left) * (width // 2) + bytes(right) * (width - width // 2)) * (height // 2)
+    def chunk(kind, data): return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    raw = rows((220, 30, 30), (30, 160, 60)) + rows((40, 70, 220), (240, 200, 30)); p = os.path.join(out, name)
+    with open(p, "wb") as f: f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height // 2 * 2, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+    return p
+def large_photo_5906(a):
+    a.run("home.columnWidth", cols="B:B", width=60); a.run("home.rowHeight", rows="2:2", height=300)
+    for size in ((8192, 1952), (1952, 8192), (4608, 3456)):  # one at a time: the picture cache holds 64 MB
+        p = quarters("photo-%dx%d.png" % size, *size); a.run("insert.picture", path=p, placement="cell", at="B2", alt="photo"); time.sleep(3)
+        a.shot("5906-%dx%d" % size); same(f"the app goes on after a {size[0]} x {size[1]} photo", (a.p.poll(), a.one("A1")), (None, None))
+    a.run("insert.picture", path=os.path.join(out, "photo-4608x3456.png"), at="D2"); time.sleep(3); a.shot("5906-photos")
+    book = a.save("photos.xlsx"); a.open(book); time.sleep(3); a.shot("5906-reopened"); same("still running after reopening the file", a.p.poll(), None)
+    print("     errors in the log:", [l[:200] for l in open(os.path.join(out, "stderr.log")) if re.search(r"panic|wgpu|texture", l, re.I)][:5], flush=True)
+TESTS = [large_photo_5906, foreign_totals_5905, eyedropper_locked_4756, table_escaped_5602, table_names_5602, symbol_fonts_5401, refused_entry_3875, eyedropper_4756, grip_drags_5972, advanced_filter_5959, hidden_differences_5932, fitted_matrix_5964, narrow_matrix, number_print_5957, status_bar_5958, accounting_print_5797, table_funnel_5806, clear_advanced_5896, ods_sheet_5897, phonetic_5899, quoted_list_5900, subtotal_5905, differences_5932, enter_after_close_5933, optional_lambda_5934, passed_by_name_5936, together]
 print("=====", label); failed = []
 for t in TESTS:
     if only and not any(o in t.__name__ for o in only): continue
