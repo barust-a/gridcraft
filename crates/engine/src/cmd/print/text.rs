@@ -242,16 +242,43 @@ fn format_for_print(v: &Value, code: &str, wb: &gridcraft_model::Workbook) -> gr
     crate::display::format(v, code, wb)
 }
 
-/// `text` with a single space where a `*x` repeat fill would expand (at byte `fill.1`), as
-/// [`crate::display::value_text_as`] gives it.
-fn with_fill_space(mut text: String, fill: Option<(char, usize)>) -> String {
-    if let Some((_, pos)) = fill
-        && pos <= text.len()
-        && text.is_char_boundary(pos)
-    {
-        text.insert(pos, ' ');
+/// Most repeats of a fill character printed in one cell.
+const MAX_FILL_REPEATS: usize = 8192;
+
+/// `text` with its `*x` repeat fill (the character and its byte position) widened to `width`, or
+/// as one space when there is no width to fill.
+pub(super) fn with_fill(text: String, fill: Option<(char, usize)>, width: Option<f32>, measure: impl Fn(&str) -> f32) -> String {
+    match (fill, width) {
+        (None, _) => text,
+        (Some((_, pos)), None) => with_repeats(text, (' ', pos), 1),
+        (Some(fill), Some(width)) => widened_fill(text, fill, width, measure),
+    }
+}
+
+fn widened_fill(text: String, fill: (char, usize), width: f32, measure: impl Fn(&str) -> f32) -> String {
+    let filled = |count| with_repeats(text.clone(), fill, count);
+    // Arabic letters join, so only a repeat between two others has the width of the next ones.
+    let (two, three) = (measure(&filled(2)), measure(&filled(3)));
+    if two > width {
+        return filled(usize::from(measure(&filled(1)) <= width));
+    }
+    filled((2 + fill_repeats(width - two, three - two)).min(MAX_FILL_REPEATS))
+}
+
+/// `text` with `count` characters `ch` at byte `pos`.
+fn with_repeats(mut text: String, (ch, pos): (char, usize), count: usize) -> String {
+    if text.is_char_boundary(pos) {
+        text.insert_str(pos, &ch.to_string().repeat(count));
     }
     text
+}
+
+/// How many fill characters of width `filler` fit in `room`.
+fn fill_repeats(room: f32, filler: f32) -> usize {
+    if filler <= 0.0 {
+        return 0;
+    }
+    ((room / filler).floor().max(0.0) as usize).min(MAX_FILL_REPEATS)
 }
 
 /// Use the row span when a wrapped number is laid out on one upright line.
@@ -314,6 +341,7 @@ fn calibri_ems(text: &str) -> f32 {
     text.chars().map(em).sum()
 }
 
+/// The text a cell prints and its `*x` repeat fill, not yet expanded.
 fn text_for_print(
     b: &Block,
     placement: &TextPlacement<'_>,
@@ -322,9 +350,9 @@ fn text_for_print(
     font: Font,
     size: f32,
     avail: f32,
-) -> String {
+) -> (String, Option<(char, usize)>) {
     if let Some(text) = cell_print_text_override(b.wb, b.sh, placement.cell, value) {
-        return text;
+        return (text, None);
     }
     if placement.look.style.num_fmt.as_str() == "General"
         && let Value::Number(n) = value
@@ -332,10 +360,11 @@ fn text_for_print(
         let printed_digit = gridcraft_pdf::text_width(font, size, "0");
         let digit = grid_text_width(b, &placement.look.style.font, "0", printed_digit).max(0.1);
         let max_chars = (avail / digit).floor().max(1.0) as usize;
-        return gridcraft_numfmt::format_general_fit_in(*n, max_chars.min(11), b.wb.region).unwrap_or_else(|| "#".repeat(max_chars.min(255)));
+        let text = gridcraft_numfmt::format_general_fit_in(*n, max_chars.min(11), b.wb.region);
+        return (text.unwrap_or_else(|| "#".repeat(max_chars.min(255))), None);
     }
     // The look's code, which a conditional format can override (#1163), formatted once by the caller.
-    with_fill_space(formatted.text, formatted.fill)
+    (formatted.text, formatted.fill)
 }
 
 pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) {
@@ -368,14 +397,17 @@ pub(super) fn draw_text(pg: &mut Page, b: &Block, placement: TextPlacement<'_>) 
     let rot = st.align.rotation;
     let upright_number = upright_number_extent(&st.align, is_num, sh.show_formulas, upright_avail);
     let fit_width = upright_number.unwrap_or(avail);
-    let mut text = text_for_print(b, &placement, &v, formatted, font, size, fit_width);
+    let (mut text, fill) = text_for_print(b, &placement, &v, formatted, font, size, fit_width);
     if !wrap {
         text = text.replace(['\n', '\r'], " ");
     }
+    let direction = text_direction(st.align.reading_order.unwrap_or_default()).resolve(&text);
+    // Only text laid out along `fit_width` can fill it, not other rotated or wrapped text.
+    let fill_width = (!wrap && (rot == 0 || upright_number.is_some())).then_some(fit_width);
+    text = with_fill(text, fill, fill_width, |s| gridcraft_pdf::text_width_with_direction(font, size, s, direction));
     if text.is_empty() {
         return;
     }
-    let direction = text_direction(st.align.reading_order.unwrap_or_default()).resolve(&text);
     let mut tw = gridcraft_pdf::text_width_with_direction(font, size, &text, direction);
     let number_stays_in_cell = is_num && !wrap && !sh.show_formulas;
     let grid_width = fit_width - 2.0 * (GRID_PAD_PX - PAD_PX) * b.k;
