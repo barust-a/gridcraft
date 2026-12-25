@@ -128,6 +128,7 @@ mod symbol_fonts;
 mod symbol_glyphs;
 mod system_theme;
 mod tab_split;
+mod table_filter_buttons;
 mod table_headings;
 mod table_suggestions;
 mod text_box_editing;
